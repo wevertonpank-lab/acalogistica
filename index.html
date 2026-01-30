@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Açai-Log Cloud 2026</title>
+    
+    <link rel="icon" href="https://cdn-icons-png.flaticon.com/512/1554/1554591.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --primary: #2563eb; --success: #10b981; --danger: #ef4444; --bg: #f8fafc; --card: #ffffff;
+            --text-main: #1e293b; --text-sub: #64748b;
+        }
+
+        body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text-main); margin: 0; padding-bottom: 120px; }
+
+        .hero {
+            width: 100%; height: 110px;
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            color: white; border-bottom-right-radius: 40px; box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        .container { width: 94%; max-width: 500px; margin: -25px auto 0; }
+
+        .form-card { background: var(--card); padding: 20px; border-radius: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        input, select { width: 100%; padding: 13px; margin-bottom: 10px; border: 1px solid #e2e8f0; border-radius: 12px; box-sizing: border-box; font-size: 1rem; }
+        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+        .btn-add { width: 100%; padding: 16px; border: none; border-radius: 14px; background: var(--primary); color: white; font-weight: 800; cursor: pointer; }
+
+        .bairro-label { font-size: 0.7rem; font-weight: 800; color: var(--primary); text-transform: uppercase; margin: 25px 0 8px 5px; display: block; }
+        .rua-group { font-size: 0.9rem; font-weight: 700; color: #334155; margin: 10px 0 5px 10px; padding-left: 10px; border-left: 3px solid var(--primary); }
+        
+        .delivery-card { background: white; border-radius: 18px; padding: 15px; margin-bottom: 10px; display: flex; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+        .delivery-card.done { opacity: 0.4; filter: grayscale(1); }
+        .info { flex: 1; }
+        .info b { display: block; font-size: 1rem; }
+        .info span { font-size: 0.85rem; color: #64748b; }
+
+        .actions { display: flex; gap: 12px; }
+        .btn-del { background: none; border: none; font-size: 1.2rem; cursor: pointer; color: #cbd5e1; }
+        .btn-check { background: none; border: 2px solid #e2e8f0; border-radius: 50%; width: 34px; height: 34px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+        .btn-check.active { background: var(--success); border-color: var(--success); color: white; }
+
+        .print-fab { position: fixed; bottom: 25px; left: 50%; transform: translateX(-50%); background: #1e293b; color: white; padding: 16px 35px; border-radius: 50px; font-weight: 700; text-decoration: none; box-shadow: 0 10px 25px rgba(0,0,0,0.3); z-index: 1000; }
+
+        @media print { .hero, .form-card, .print-fab, .btn-del { display: none !important; } .container { width: 100%; margin-top: 0; } }
+    </style>
+</head>
+<body>
+
+<div class="hero">
+    <h2 style="margin:0">🚛 AÇAI-LOG CLOUD</h2>
+    <span id="sync-status" style="font-size: 0.7rem; opacity: 0.8;">SINCRONIZANDO...</span>
+</div>
+
+<div class="container">
+    <div class="form-card">
+        <input type="date" id="dataApp" onchange="carregarDados()" style="text-align:center; font-weight:800; border:none; background:#eff6ff; color:var(--primary); margin-bottom: 15px;">
+        
+        <input type="text" id="cliente" placeholder="Nome do Cliente">
+        <input type="text" id="minuta" placeholder="Minuta">
+        
+        <select id="bairro">
+            <option value="">Bairro...</option>
+            <option value="Centro">Centro</option><option value="Vila Ildemar">Vila Ildemar</option>
+            <option value="Laranjeiras">Laranjeiras</option><option value="Getat">Getat</option>
+            <option value="Jacu">Jacu</option><option value="Piquiá">Piquiá</option>
+            <option value="Nova Açailândia">Nova Açailândia</option><option value="Capeloza">Capeloza</option>
+            <option value="Bom Jardim">Bom Jardim</option><option value="Jardim Glória">Jardim Glória</option>
+        </select>
+        
+        <input type="text" id="rua" placeholder="Rua">
+        <div class="grid-3">
+            <input type="text" id="qd" placeholder="Qd.">
+            <input type="text" id="lt" placeholder="Lt.">
+            <input type="text" id="num" placeholder="Nº">
+        </div>
+        <button class="btn-add" onclick="add()">SALVAR NA NUVEM</button>
+    </div>
+
+    <div id="lista"></div>
+</div>
+
+<a href="#" class="print-fab" onclick="window.print()">🖨️ IMPRIMIR ROTA</a>
+
+<script>
+    const FIREBASE_URL = "https://acailog-default-rtdb.firebaseio.com/";
+    document.getElementById('dataApp').value = new Date().toISOString().split('T')[0];
+    let db = {};
+
+    async function carregarDados() {
+        try {
+            const res = await fetch(`${FIREBASE_URL}/entregas.json`);
+            const data = await res.json();
+            db = data || {};
+            render();
+            document.getElementById('sync-status').innerText = "SINCRONIZADO";
+        } catch (e) {
+            document.getElementById('sync-status').innerText = "ERRO DE CONEXÃO";
+        }
+    }
+
+    async function salvarNuvem() {
+        await fetch(`${FIREBASE_URL}/entregas.json`, {
+            method: 'PUT',
+            body: JSON.stringify(db)
+        });
+    }
+
+    async function add() {
+        const dia = document.getElementById('dataApp').value;
+        const novo = {
+            id: Date.now(),
+            cliente: document.getElementById('cliente').value,
+            minuta: document.getElementById('minuta').value || 'S/N',
+            bairro: document.getElementById('bairro').value,
+            rua: document.getElementById('rua').value.toUpperCase(),
+            qd: document.getElementById('qd').value || '0',
+            lt: document.getElementById('lt').value || '0',
+            num: document.getElementById('num').value || 'S/N',
+            status: false
+        };
+
+        if(!novo.cliente || !novo.bairro || !novo.rua) return alert("Preencha Nome, Bairro e Rua!");
+
+        if(!db[dia]) db[dia] = [];
+        db[dia].push(novo);
+        
+        await salvarNuvem();
+        render();
+        ['cliente','minuta','rua','qd','lt','num'].forEach(i => document.getElementById(i).value='');
+    }
+
+    async function del(id) {
+        if(confirm("Remover endereço da nuvem?")) {
+            const dia = document.getElementById('dataApp').value;
+            db[dia] = db[dia].filter(i => i.id !== id);
+            await salvarNuvem();
+            render();
+        }
+    }
+
+    async function ck(id) {
+        const dia = document.getElementById('dataApp').value;
+        db[dia] = db[dia].map(i => i.id === id ? {...i, status: !i.status} : i);
+        await salvarNuvem();
+        render();
+    }
+
+    function render() {
+        const dia = document.getElementById('dataApp').value;
+        const lista = document.getElementById('lista');
+        lista.innerHTML = '';
+        const dados = db[dia] || [];
+        const bairros = [...new Set(dados.map(d => d.bairro))];
+
+        bairros.forEach(b => {
+            lista.innerHTML += `<span class="bairro-label">${b}</span>`;
+            const itens = dados.filter(d => d.bairro === b).sort((a,b) => 
+                a.rua.localeCompare(b.rua) || a.qd.localeCompare(b.qd, undefined, {numeric: true})
+            );
+
+            let rAtual = "";
+            itens.forEach(item => {
+                if(item.rua !== rAtual) {
+                    rAtual = item.rua;
+                    lista.innerHTML += `<div class="rua-group">${rAtual}</div>`;
+                }
+                lista.innerHTML += `
+                    <div class="delivery-card ${item.status ? 'done' : ''}">
+                        <div class="info">
+                            <b>${item.cliente}</b>
+                            <span>Qd ${item.qd} • Lt ${item.lt} • Nº ${item.num}</span>
+                            <div style="font-size:0.7rem; color:var(--primary); margin-top:3px; font-weight:700">📄 MINUTA: ${item.minuta}</div>
+                        </div>
+                        <div class="actions">
+                            <button class="btn-del" onclick="del(${item.id})">🗑️</button>
+                            <button class="btn-check ${item.status ? 'active' : ''}" onclick="ck(${item.id})">
+                                ${item.status ? '✓' : ''}
+                            </button>
+                        </div>
+                    </div>`;
+            });
+        });
+        if(dados.length === 0) lista.innerHTML = '<p style="text-align:center; color:#94a3b8; margin-top:30px;">Sem rotas para hoje.</p>';
+    }
+
+    carregarDados();
+    setInterval(carregarDados, 30000);
+</script>
+</body>
+</html>
